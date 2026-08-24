@@ -35,14 +35,17 @@ export function apply(ctx) {
   const projections = ctx.get('sessionProjections');
   if (projections === undefined) return;
 
+  // DSH ≥ 0.1.1 投影契约：stateSchema（校验持久化状态）+ wire（客户端可见单位）
+  const listSchema = z.array(z.object({
+    seq: z.number(),
+    time: z.number(),
+    text: z.string(),
+    reply: z.string(),
+  }));
+
   projections.register({
     key: TIMELINE_PROJECTION_KEY,
-    schema: z.array(z.object({
-      seq: z.number(),
-      time: z.number(),
-      text: z.string(),
-      reply: z.string(),
-    })),
+    stateSchema: listSchema,
     init: () => [],
     // 纯同步 fold：
     // - user/message（真实用户输入）-> 追加 { seq, time, text, reply: '' }
@@ -74,8 +77,12 @@ export function apply(ctx) {
       }
       return state;
     },
-    view: (state) => state,
-    // v3：文本按紧凑档截断（text 60 / reply 160），丢弃 v2 未截断的旧缓存
-    stateVersion: 3,
+    // 客户端可见：状态即 wire 值，view 为恒等映射
+    wire: {
+      viewSchema: listSchema,
+      view: (state) => state,
+    },
+    // v4：适配 0.1.1 投影契约（stateSchema + wire）；结构未变但版本须 bump 以重折旧缓存
+    stateVersion: 4,
   });
 }
